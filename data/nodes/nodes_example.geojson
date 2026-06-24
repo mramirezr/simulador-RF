@@ -1,0 +1,39 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "UAM Lerma",
+        "role": "Base / nodo principal",
+        "tx_power_dbm": 20,
+        "tx_gain_dbi": 8,
+        "rx_gain_dbi": 8,
+        "cable_loss_db": 1,
+        "antenna_height_m": 10,
+        "environment": "suburbano"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-99.511, 19.285]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Atarasquillo",
+        "role": "Base / nodo backbone",
+        "tx_power_dbm": 20,
+        "tx_gain_dbi": 8,
+        "rx_gain_dbi": 8,
+        "cable_loss_db": 1,
+        "antenna_height_m": 10,
+        "environment": "suburbano"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-99.461, 19.329]
+      }
+    }
+  ]
+}

@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RF LoRa Coverage Simulator</title>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin=""
+    >
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <p class="eyebrow">Flask + Python + DEM</p>
+          <h1>Simulador RF LoRa</h1>
+          <p class="lede">Cobertura estimada con FSPL, clutter, línea de vista y penalización básica de Fresnel.</p>
+        </div>
+
+        {% if dem_warning %}
+        <div class="alert warning">
+          <strong>Advertencia DEM:</strong>
+          <span>{{ dem_warning }}</span>
+        </div>
+        {% endif %}
+
+        <form id="simulation-form" class="control-panel">
+          <section class="node-manager">
+            <div class="section-head">
+              <h2>Nodos de red</h2>
+              <p>Los nodos base emiten cobertura. Los abonados participan como extremos de enlace y captura de datos.</p>
+            </div>
+
+            <div id="node-tabs" class="node-tabs" aria-label="Pestañas de nodos"></div>
+            <div id="node-editor" class="node-editor"></div>
+
+            <div id="node-create-panel" class="node-create-panel hidden">
+              <h3>Nuevo nodo</h3>
+              <label>
+                Nombre del nodo
+                <input type="text" id="new-node-name" placeholder="Nodo nuevo">
+              </label>
+              <label>
+                Tipo de nodo
+                <select id="new-node-role">
+                  <option value="Base / nodo principal">Base / nodo principal</option>
+                  <option value="Base / nodo backbone">Base / nodo backbone</option>
+                  <option value="Abonado" selected>Abonado</option>
+                </select>
+              </label>
+              <div class="node-grid compact">
+                <label>
+                  Latitud
+                  <input type="number" step="0.000001" id="new-node-lat">
+                </label>
+                <label>
+                  Longitud
+                  <input type="number" step="0.000001" id="new-node-lon">
+                </label>
+              </div>
+              <p class="muted-note">Al crear el nodo se aplican automáticamente las ganancias y alturas por tipo.</p>
+              <div class="inline-actions">
+                <button type="button" id="create-node-button" class="secondary-button">Crear nodo y recalcular</button>
+                <button type="button" id="cancel-node-button" class="ghost-button">Cancelar</button>
+              </div>
+            </div>
+          </section>
+
+          <label>
+            Frecuencia (MHz)
+            <span class="field-state active">Implementado</span>
+            <input type="number" step="0.1" name="frequency_mhz" value="{{ default_params.frequency_mhz }}">
+          </label>
+          <label>
+            Sensibilidad RX calculada (dBm)
+            <span class="field-state active">Implementado</span>
+            <input type="number" step="0.1" name="sensitivity_dbm" value="{{ default_params.sensitivity_dbm }}" readonly>
+            <small>Se calcula automáticamente desde SF, BW y figura de ruido.</small>
+          </label>
+          <div class="node-grid compact">
+            <label>
+              Spreading Factor
+              <span class="field-state active">Implementado</span>
+              <select name="spreading_factor">
+                {% for sf in [7, 8, 9, 10, 11, 12] %}
+                <option value="{{ sf }}" {% if sf == default_params.spreading_factor %}selected{% endif %}>SF{{ sf }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>
+              BW (kHz)
+              <span class="field-state active">Implementado</span>
+              <select name="bandwidth_khz">
+                {% for bw in [62.5, 125, 250, 500] %}
+                <option value="{{ bw }}" {% if bw == default_params.bandwidth_khz %}selected{% endif %}>{{ bw }}</option>
+                {% endfor %}
+              </select>
+            </label>
+          </div>
+          <div class="node-grid compact">
+            <label>
+              Coding rate
+              <span class="field-state active">Registrado</span>
+              <select name="coding_rate">
+                {% for cr in ['4/5', '4/6', '4/7', '4/8'] %}
+                <option value="{{ cr }}" {% if cr == default_params.coding_rate %}selected{% endif %}>{{ cr }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>
+              Figura de ruido (dB)
+              <span class="field-state active">Implementado</span>
+              <input type="number" step="0.1" name="noise_figure_db" value="{{ default_params.noise_figure_db }}">
+            </label>
+          </div>
+          <label>
+            Altura RX (m)
+            <span class="field-state active">Implementado</span>
+            <input type="number" step="0.1" name="rx_height_m" value="{{ default_params.rx_height_m }}">
+          </label>
+          <label>
+            Fade margin (dB)
+            <span class="field-state active">Implementado</span>
+            <input type="number" step="0.1" name="fade_margin_db" value="{{ default_params.fade_margin_db }}">
+          </label>
+          <label>
+            Radio de rejillas
+            <span class="field-state active">Implementado</span>
+            <input type="number" step="1" min="1" name="grid_radius_cells" value="{{ default_params.grid_radius_cells }}">
+          </label>
+          <label>
+            Resolución grilla (m)
+            <span class="field-state active">Implementado</span>
+            <input type="number" step="10" name="grid_resolution_m" value="{{ default_params.grid_resolution_m }}">
+          </label>
+          <label>
+            Radio máximo efectivo (km)
+            <span class="field-state computed">Calculado</span>
+            <input type="number" step="0.1" name="max_radius_km" value="{{ default_params.max_radius_km }}" readonly>
+            <small>Se deriva automáticamente del número de rejillas y de la resolución.</small>
+          </label>
+          <label>
+            Modelo
+            <span class="field-state active">Implementado</span>
+            <select name="model">
+              <option value="fspl">FSPL</option>
+              <option value="log_distance">Log-distance</option>
+              <option value="fspl_terrain" selected>FSPL + terrain</option>
+              <option value="longley_rice">Longley-Rice aprox.</option>
+              <option value="itu_p1812">ITU-R P.1812 aprox.</option>
+            </select>
+          </label>
+
+          <div class="lora-meta">
+            <h2>LoRa</h2>
+            <p id="lora-summary">SF12 · BW 125 kHz · CR 4/5 · sensibilidad calculada.</p>
+            <p class="muted-note">
+              SF, BW y figura de ruido actualizan la sensibilidad usada por cobertura, enlaces y estado de nodos.
+            </p>
+          </div>
+
+          <button type="submit">Recalcular cobertura</button>
+        </form>
+
+        <section class="legend">
+          <h2>Leyenda</h2>
+          <ul>
+            <li><span class="swatch excelente"></span>Excelente / muy fuerte (-30 a -60 dBm)</li>
+            <li><span class="swatch buena"></span>Bueno / confiable (-61 a -90 dBm)</li>
+            <li><span class="swatch debil"></span>Débil (-91 a -120 dBm)</li>
+            <li><span class="swatch fuera"></span>No utilizable (&lt; -120 dBm)</li>
+            <li><span class="swatch node-principal"></span>Base principal</li>
+            <li><span class="swatch node-backbone"></span>Base backbone</li>
+            <li><span class="swatch node-abonado"></span>Abonado</li>
+            <li><span class="line-swatch line-backbone"></span>Enlace backbone</li>
+            <li><span class="line-swatch line-acceso"></span>Enlace de acceso</li>
+          </ul>
+        </section>
+      </aside>
+
+      <main class="map-panel">
+        <div id="status-bar">
+          <span id="dem-status">DEM: {{ dem_path or 'fallback 0 m' }}</span>
+          <span id="simulation-status">Listo para simular</span>
+        </div>
+        <div class="map-toolbar">
+          <button type="button" id="center-lerma-button" class="secondary-button">Centrar en Lerma</button>
+        </div>
+        <div id="progress-wrapper" class="progress-wrapper hidden" aria-live="polite">
+          <div class="progress-meta">
+            <span id="progress-label">Preparando simulación...</span>
+            <span id="progress-percent">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progress-bar" class="progress-bar"></div>
+          </div>
+        </div>
+        <div id="map"></div>
+        <section id="inspector-panel" class="inspector-panel">
+          <div class="inspector-tabs">
+            <button type="button" class="inspector-tab active" data-panel-target="point-panel">Punto</button>
+            <button type="button" class="inspector-tab" data-panel-target="link-panel">Enlace</button>
+            <button type="button" class="inspector-tab" data-panel-target="profile-panel">Perfil</button>
+            <button type="button" class="inspector-tab" data-panel-target="nodes-panel">Nodos</button>
+            <button type="button" class="inspector-tab" data-panel-target="links-panel">Red</button>
+          </div>
+          <div class="inspector-body">
+            <section id="point-panel" class="inspector-pane active">
+              <div id="info-card" class="inspector-card">
+                <h2>Detalle del punto</h2>
+                <p>Pasa el cursor sobre una celda para inspeccionar potencia, nodo dominante y pérdidas.</p>
+              </div>
+            </section>
+            <section id="link-panel" class="inspector-pane">
+              <div id="link-card" class="inspector-card">
+                <h2>Estado del enlace</h2>
+                <p>Pasa el cursor sobre una línea entre nodos para revisar el enlace punto a punto.</p>
+              </div>
+            </section>
+            <section id="profile-panel" class="inspector-pane">
+              <div id="profile-card" class="inspector-card">
+                <h2>Perfil backbone</h2>
+                <div class="profile-controls">
+                  <label>
+                    TX
+                    <select id="profile-tx-node"></select>
+                  </label>
+                  <label>
+                    RX
+                    <select id="profile-rx-node"></select>
+                  </label>
+                  <button type="button" id="profile-run-button" class="secondary-button">Generar perfil</button>
+                </div>
+                <div id="profile-summary" class="profile-summary">
+                  Selecciona dos nodos base para calcular el perfil.
+                </div>
+                <svg id="profile-chart" class="profile-chart" viewBox="0 0 760 260" preserveAspectRatio="none"></svg>
+              </div>
+            </section>
+            <section id="nodes-panel" class="inspector-pane">
+              <div id="node-summary-card" class="inspector-card">
+                <h2>Estado de nodos</h2>
+                <p>Después de cada simulación se listan aquí los resultados individuales de cada nodo.</p>
+              </div>
+            </section>
+            <section id="links-panel" class="inspector-pane">
+              <div id="link-summary-card" class="inspector-card">
+                <h2>Resumen de enlaces</h2>
+                <p>Después de cada simulación se listan aquí todos los enlaces calculados entre nodos.</p>
+              </div>
+            </section>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      window.APP_DEFAULTS = {{ default_params|tojson }};
+      window.DEM_WARNING = {{ dem_warning|tojson }};
+    </script>
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin=""
+    ></script>
+    <script src="{{ url_for('static', filename='js/map.js') }}"></script>
+  </body>
+</html>

@@ -24,6 +24,7 @@ const linkCard = document.getElementById("link-card");
 const nodeSummaryCard = document.getElementById("node-summary-card");
 const linkSummaryCard = document.getElementById("link-summary-card");
 const form = document.getElementById("simulation-form");
+const simulationSubmitButton = form.querySelector('button[type="submit"]');
 const simulationStatus = document.getElementById("simulation-status");
 const progressWrapper = document.getElementById("progress-wrapper");
 const progressLabel = document.getElementById("progress-label");
@@ -89,6 +90,8 @@ let currentNodes = [];
 let activeNodeIndex = 0;
 let progressTimer;
 let activeNodeDrag = null;
+let simulationRequestController = null;
+let simulationRequestId = 0;
 
 const loraSnrLimits = {
   6: -5,
@@ -1129,26 +1132,55 @@ async function fetchNodes() {
 }
 
 async function runSimulation() {
-  simulationStatus.textContent = "Simulando cobertura...";
-  startProgress();
-  const response = await fetch("/api/simulate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(parseForm(form)),
-  });
-  const result = await response.json();
-  if (!response.ok) {
-    simulationStatus.textContent = "La simulación falló";
-    finishProgress(false);
-    throw new Error(result.error || "No fue posible ejecutar la simulación");
+  const requestId = ++simulationRequestId;
+  if (simulationRequestController) {
+    simulationRequestController.abort();
   }
-  setProgress(96, "Actualizando mapa y paneles...");
-  renderCoverage(result.coverage);
-  renderLinks(result.links);
-  renderNodeSummary(result.node_assessments?.features || []);
-  refreshMapSize();
-  finishProgress(true);
-  simulationStatus.textContent = `Cobertura actualizada: ${result.meta.feature_count} celdas (${result.meta.estimated_points} evaluadas), ${result.meta.link_count} enlaces y ${result.meta.node_assessment_count} nodos analizados`;
+  simulationRequestController = new AbortController();
+  const { signal } = simulationRequestController;
+
+  simulationStatus.textContent = "Simulando cobertura...";
+  simulationSubmitButton.disabled = true;
+  simulationSubmitButton.textContent = "Recalculando...";
+  startProgress();
+  try {
+    const response = await fetch("/api/simulate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      signal,
+      body: JSON.stringify(parseForm(form)),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.error || "No fue posible ejecutar la simulación");
+    }
+    if (requestId !== simulationRequestId) {
+      return;
+    }
+    setProgress(96, "Actualizando mapa y paneles...");
+    renderCoverage(result.coverage);
+    renderLinks(result.links);
+    renderNodeSummary(result.node_assessments?.features || []);
+    refreshMapSize();
+    finishProgress(true);
+    simulationStatus.textContent = `Cobertura actualizada: ${result.meta.feature_count} celdas (${result.meta.estimated_points} evaluadas), ${result.meta.link_count} enlaces y ${result.meta.node_assessment_count} nodos analizados`;
+  } catch (error) {
+    if (error.name === "AbortError") {
+      return;
+    }
+    if (requestId === simulationRequestId) {
+      finishProgress(false);
+      simulationStatus.textContent = "La simulación falló";
+    }
+    throw error;
+  } finally {
+    if (requestId === simulationRequestId) {
+      simulationRequestController = null;
+      simulationSubmitButton.disabled = false;
+      simulationSubmitButton.textContent = "Recalcular cobertura";
+    }
+  }
 }
 
 form.addEventListener("submit", async (event) => {

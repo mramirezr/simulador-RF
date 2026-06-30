@@ -56,8 +56,8 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -99.484291,
-          19.318497
+          -99.523516,
+          19.305502
         ]
       }
     },
@@ -76,8 +76,28 @@
       "geometry": {
         "type": "Point",
         "coordinates": [
-          -99.50386,
-          19.327188
+          -99.481115,
+          19.315279
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Unidad Deportiva",
+        "role": "Base / nodo backbone",
+        "tx_power_dbm": 20,
+        "tx_gain_dbi": 8,
+        "rx_gain_dbi": 8,
+        "cable_loss_db": 1,
+        "antenna_height_m": 10,
+        "environment": "urbano"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -99.518076,
+          19.289454
         ]
       }
     }

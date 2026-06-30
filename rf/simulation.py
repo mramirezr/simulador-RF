@@ -45,29 +45,10 @@ def is_base_role(role: str) -> bool:
 
 
 def estimate_grid_point_count(nodes, max_radius_km: float, grid_resolution_m: float) -> int:
-    if not nodes:
-        return 0
-
-    max_radius_m = max_radius_km * 1000.0
-    lons = [feature["geometry"]["coordinates"][0] for feature in nodes]
-    lats = [feature["geometry"]["coordinates"][1] for feature in nodes]
-    centroid_lat = sum(lats) / len(lats)
-    lat_step = max(grid_resolution_m / 111_320.0, 1e-9)
-    lon_step = max(
-        grid_resolution_m / (111_320.0 * max(math.cos(math.radians(centroid_lat)), 0.1)),
-        1e-9,
-    )
-
-    lon_margin = max_radius_m / (111_320.0 * max(math.cos(math.radians(centroid_lat)), 0.1))
-    lat_margin = max_radius_m / 111_320.0
-    min_lon = min(lons) - lon_margin
-    max_lon = max(lons) + lon_margin
-    min_lat = min(lats) - lat_margin
-    max_lat = max(lats) + lat_margin
-
-    lon_count = int(math.floor((max_lon - min_lon) / lon_step)) + 1
-    lat_count = int(math.floor((max_lat - min_lat) / lat_step)) + 1
-    return max(lon_count, 0) * max(lat_count, 0)
+    # Count the same union of circular coverage areas that the simulator will
+    # evaluate.  The previous bounding-box estimate included distant corners
+    # outside every transmitter radius and rejected valid default scenarios.
+    return len(generate_grid_around_nodes(nodes, max_radius_km, grid_resolution_m))
 
 
 def generate_grid_around_nodes(nodes, max_radius_km: float, grid_resolution_m: float):

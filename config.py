@@ -1,15 +1,17 @@
+import os
 from pathlib import Path
 
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 DEM_DIR = DATA_DIR / "dem"
+DEM_UPLOAD_DIR = Path(os.environ.get("DEM_UPLOAD_DIR", DEM_DIR))
 NODES_DIR = DATA_DIR / "nodes"
 STATIC_DIR = BASE_DIR / "static"
 OUTPUT_DIR = STATIC_DIR / "output"
 
 EXPECTED_DEM_NAME = "15_México_r15m_v4.tif"
-DEFAULT_DEM_PATH = DEM_DIR / EXPECTED_DEM_NAME
+DEFAULT_DEM_PATH = Path(os.environ.get("DEM_PATH", DEM_UPLOAD_DIR / EXPECTED_DEM_NAME))
 DEFAULT_NODES_PATH = NODES_DIR / "nodes_example.geojson"
 WORKING_NODES_PATH = NODES_DIR / "nodes_working.geojson"
 DEFAULT_COVERAGE_PATH = OUTPUT_DIR / "coverage.geojson"

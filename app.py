@@ -4,10 +4,12 @@ import json
 from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request
+from werkzeug.utils import secure_filename
 
 from config import (
     DEFAULT_COVERAGE_PATH,
     DEFAULT_DEM_PATH,
+    DEM_UPLOAD_DIR,
     DEFAULT_NODES_PATH,
     DEFAULT_SIMULATION_PARAMS,
     WORKING_NODES_PATH,
@@ -20,8 +22,43 @@ from rf.terrain import load_dem, sample_profile
 
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 600 * 1024 * 1024
 DEM = load_dem(DEFAULT_DEM_PATH)
 MAX_ESTIMATED_GRID_POINTS = 2500
+ALLOWED_DEM_EXTENSIONS = {".tif", ".tiff"}
+
+
+def dem_metadata():
+    return {
+        "available": DEM.available,
+        "warning": DEM.warning,
+        "path": str(DEM.path) if DEM.path else None,
+        "resolution_m": round(DEM.get_native_resolution_m(), 2) if DEM.available else None,
+    }
+
+
+def reload_dem(path: Path):
+    global DEM
+    previous_dataset = getattr(DEM, "dataset", None)
+    DEM = load_dem(path)
+    if previous_dataset is not None and previous_dataset is not DEM.dataset:
+        try:
+            previous_dataset.close()
+        except Exception:
+            pass
+    return DEM
+
+
+def replace_active_dem(candidate):
+    global DEM
+    previous_dataset = getattr(DEM, "dataset", None)
+    DEM = candidate
+    if previous_dataset is not None and previous_dataset is not DEM.dataset:
+        try:
+            previous_dataset.close()
+        except Exception:
+            pass
+    return DEM
 
 
 def is_base_node(feature: dict) -> bool:
@@ -139,6 +176,44 @@ def index():
 @app.get("/api/nodes")
 def api_nodes():
     return jsonify(get_nodes_payload())
+
+
+@app.get("/api/dem")
+def api_dem():
+    return jsonify(dem_metadata())
+
+
+@app.post("/api/dem")
+def api_upload_dem():
+    uploaded_file = request.files.get("dem_file")
+    if uploaded_file is None or not uploaded_file.filename:
+        return jsonify({"error": "Selecciona un archivo GeoTIFF válido."}), 400
+
+    original_name = secure_filename(uploaded_file.filename)
+    suffix = Path(original_name).suffix.lower()
+    if suffix not in ALLOWED_DEM_EXTENSIONS:
+        return jsonify({"error": "El DEM debe ser un archivo .tif o .tiff."}), 400
+
+    DEM_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    target_path = DEM_UPLOAD_DIR / f"uploaded_dem{suffix}"
+    pending_path = DEM_UPLOAD_DIR / f"uploaded_dem.pending{suffix}"
+    uploaded_file.save(pending_path)
+    candidate = load_dem(pending_path)
+
+    if not candidate.available:
+        try:
+            pending_path.unlink()
+        except OSError:
+            pass
+        return jsonify({"error": candidate.warning or "No fue posible cargar el DEM.", "dem": dem_metadata()}), 400
+
+    candidate_dataset = candidate.dataset
+    candidate.dataset = None
+    candidate_dataset.close()
+    pending_path.replace(target_path)
+    replace_active_dem(load_dem(target_path))
+
+    return jsonify({"uploaded": True, "dem": dem_metadata()})
 
 
 @app.post("/api/nodes")
